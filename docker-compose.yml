@@ -34,12 +34,13 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        - NEXT_PUBLIC_API_URL=
     container_name: disi-frontend
     ports:
       - "3000:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8000
     depends_on:
       - backend
     restart: unless-stopped
@@ -49,6 +50,9 @@ services:
     container_name: disi-nginx
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - uploads_data:/app/uploads:ro
     depends_on:
       - frontend
       - backend

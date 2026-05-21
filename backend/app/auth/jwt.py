@@ -10,7 +10,10 @@ from app.database import get_db
 from app.models.user import User
 
 settings = get_settings()
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+# Utiliser pbkdf2_sha256 pour éviter les problèmes de compatibilité avec bcrypt
+pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
@@ -46,6 +49,21 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
+    user = db.query(User).filter(User.email == email).first()
+    if user is None or not user.is_active:
+        raise credentials_exception
+    return user
+
+
+def get_user_from_token(token_str: str, db: Session) -> User:
+    credentials_exception = HTTPException(status_code=401, detail="Token invalide")
+    try:
+        payload = jwt.decode(token_str, settings.secret_key, algorithms=[settings.algorithm])
+        email: str = payload.get("sub")
+        if email is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
     user = db.query(User).filter(User.email == email).first()
     if user is None or not user.is_active:
         raise credentials_exception

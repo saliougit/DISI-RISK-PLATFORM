@@ -1,10 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { Eye, EyeOff, Lock, ArrowRight } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { Eye, EyeOff, Lock, ArrowRight, Loader2, AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { api, setToken } from "@/lib/api"
 
 function CyberAttack() {
   return (
@@ -149,6 +151,30 @@ export default function LoginPage() {
   const [show, setShow] = useState(false)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+  const router = useRouter()
+
+  const handleLogin = async () => {
+    setLoading(true)
+    setError("")
+    try {
+      const res = await api("/api/auth/login", {
+        method: "POST",
+        body: { email, password },
+      }) as Record<string, unknown>
+      if (res.mfa_required) {
+        router.push(`/login/mfa?token=${res.temp_token}`)
+      } else {
+        setToken(res.access_token as string)
+        router.push("/dashboard")
+      }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Erreur de connexion")
+    } finally {
+      setLoading(false)
+    }
+  }
 
   return (
     <div className="min-h-dvh flex relative bg-background">
@@ -189,7 +215,12 @@ export default function LoginPage() {
             <p className="text-sm text-muted-foreground/60">Personnel autorisé de la DISI</p>
           </div>
 
-          <form className="space-y-5" onSubmit={(e) => e.preventDefault()}>
+          {error && (
+            <div className="flex items-center gap-2 text-xs text-destructive bg-destructive/5 p-3 rounded-lg border border-destructive/20">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {error}
+            </div>
+          )}
+          <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); handleLogin() }}>
             <div className="space-y-2">
               <Label htmlFor="email" className="text-xs font-medium">Email professionnel</Label>
               <Input id="email" type="email" placeholder="prenom.nom@disi.ucad.sn" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 bg-background" />
@@ -206,7 +237,9 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
-            <Button type="submit" className="w-full h-11 text-sm gap-2">Se connecter <ArrowRight className="h-3.5 w-3.5" /></Button>
+            <Button type="submit" className="w-full h-11 text-sm gap-2" disabled={loading}>
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><ArrowRight className="h-3.5 w-3.5" /> Se connecter</>}
+            </Button>
           </form>
         </div>
       </div>

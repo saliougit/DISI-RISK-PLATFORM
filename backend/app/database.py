@@ -22,3 +22,22 @@ def get_db():
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+
+    db = SessionLocal()
+    try:
+        from app.models.user import User
+        from app.auth.jwt import get_password_hash
+
+        if db.query(User).count() == 0:
+            admin = User(
+                email="admin@disi.ucad.sn",
+                nom="Admin DISI",
+                role="admin",
+                password_hash=get_password_hash("admin2026"),
+                is_active=True,
+            )
+            db.add(admin)
+            db.commit()
+            print("[INIT] Compte admin créé : admin@disi.ucad.sn / admin2026")
+    finally:
+        db.close()

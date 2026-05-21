@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { getUserRole } from "@/lib/auth"
 import {
   LayoutDashboard,
   Shield,
@@ -18,6 +19,7 @@ import {
   AlertTriangle,
   ClipboardCheck,
   LogOut,
+  Eye,
 } from "lucide-react"
 
 interface NavItem {
@@ -41,7 +43,19 @@ const navItems: NavItem[] = [
 
 export function Sidebar() {
   const pathname = usePathname()
+  const router = useRouter()
   const [collapsed, setCollapsed] = useState(false)
+  const role = getUserRole()
+  const isConsultant = role === "consultant"
+
+  const filteredNav = isConsultant ? navItems.filter(i => i.href !== "/admin") : navItems
+
+  const handleLogout = () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("token")
+    }
+    router.push("/login")
+  }
 
   return (
     <aside
@@ -65,8 +79,14 @@ export function Sidebar() {
         )}
       </div>
 
+      {isConsultant && !collapsed && (
+        <div className="mx-2 mt-2 flex items-center gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-1.5 text-[10px] text-blue-600">
+          <Eye className="h-3 w-3" />
+          <span>Lecture seule</span>
+        </div>
+      )}
       <nav className="flex-1 py-3 space-y-0.5 px-2">
-        {navItems.map((item) => {
+        {filteredNav.map((item) => {
           const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))
           return (
             <Link key={item.href} href={item.href}>
@@ -104,7 +124,7 @@ export function Sidebar() {
 
       <div className="border-t border-sidebar-border p-2 space-y-1">
         <button
-          onClick={() => {}}
+          onClick={handleLogout}
           className={cn(
             "flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-sidebar-foreground/50 hover:text-destructive hover:bg-destructive/5 transition-all",
             collapsed && "justify-center px-0"

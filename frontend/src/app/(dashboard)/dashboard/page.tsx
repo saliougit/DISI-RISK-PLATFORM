@@ -1,43 +1,112 @@
 "use client"
 
-import { useState } from "react"
-import { AlertTriangle, Bug, TrendingUp, Plus, ArrowRight } from "lucide-react"
+import { useState, useEffect } from "react"
+import { AlertTriangle, Bug, Info, Plus, ArrowRight, Loader2, FileText, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { AlertsList, type AlertItem } from "@/components/shared/alerts-list"
 import { Breadcrumb } from "@/components/shared/breadcrumb"
 import { cn } from "@/lib/utils"
+import { api } from "@/lib/api"
+import Link from "next/link"
 
-const risquesRecents = [
-  { nom: "Exfiltration de données étudiants", niveau: "Critique", source: "Cybercriminel externe", score: 12 },
-  { nom: "Phishing ciblé vers le personnel DISI", niveau: "Critique", source: "Cybercriminel externe", score: 12 },
-  { nom: "Attaque DDoS sur services en ligne", niveau: "Élevé", source: "Hacktiviste", score: 9 },
-  { nom: "Intrusion via BYOD non maîtrisé", niveau: "Élevé", source: "Utilisateur négligent", score: 12 },
-  { nom: "Absence procédure gestion incidents", niveau: "Élevé", source: "Facteur organisationnel", score: 12 },
-]
+interface DashboardStats {
+  risques_identifies: number
+  score_cmmi: number
+  incidents_ouverts: number
+  avancement_ptr: number
+  repartition_par_type: { label: string; value: number; color: string }[]
+}
 
-const initialAlerts: AlertItem[] = [
-  { 
-    id: "critical-1",
-    variant: "critical", 
-    title: "Risques critiques détectés",
-    message: "2 risques critiques non traités — action immédiate requise",
-    action: { label: "Voir", onClick: () => {} }
+interface KpiAlerte {
+  id: string
+  type: "critique" | "attention" | "info"
+  message: string
+}
+
+interface RisqueRecent {
+  nom: string
+  niveau: string
+  source: string
+  score: number
+}
+
+const alerteStyle: Record<string, { bg: string; border: string; text: string; icon: typeof AlertTriangle }> = {
+  critique: {
+    bg: "bg-destructive/10",
+    border: "border-destructive/20",
+    text: "text-destructive",
+    icon: AlertTriangle,
   },
-  { 
-    id: "warning-1",
-    variant: "warning", 
-    title: "Actions en retard",
-    message: "3 actions en retard dans le plan de traitement",
-    action: { label: "Voir", onClick: () => {} }
+  attention: {
+    bg: "bg-orange-500/10",
+    border: "border-orange-500/20",
+    text: "text-orange-600",
+    icon: AlertCircle,
   },
-]
+  info: {
+    bg: "bg-primary/10",
+    border: "border-primary/20",
+    text: "text-primary",
+    icon: Info,
+  },
+}
 
 export default function DashboardPage() {
-  const [alerts, setAlerts] = useState<AlertItem[]>(initialAlerts)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [alertes, setAlertes] = useState<KpiAlerte[]>([])
+  const [risquesRecents, setRisquesRecents] = useState<RisqueRecent[]>([])
+  const [alerts, setAlerts] = useState<AlertItem[]>([])
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setLoading(true)
+        setError(null)
+        const [statsData, alertesData, risquesData] = await Promise.all([
+          api<DashboardStats>("/api/dashboard/stats"),
+          api<KpiAlerte[]>("/api/kpi/alertes"),
+          api<RisqueRecent[]>("/api/dashboard/risques-recents"),
+        ])
+        setStats(statsData)
+        setAlertes(alertesData)
+        setRisquesRecents(risquesData)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Erreur de chargement")
+      } finally {
+        setLoading(false)
+      }
+    }
+    loadData()
+  }, [])
 
   const handleDismissAlert = (id: string) => {
     setAlerts(alerts.filter(a => a.id !== id))
+  }
+
+  const handleGenerateRapport = () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null
+    window.open(`/api/rapport/generate`, "_blank")
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
+        <AlertTriangle className="h-8 w-8 text-destructive" />
+        <p className="text-sm text-destructive">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Réessayer</Button>
+      </div>
+    )
   }
 
   return (
@@ -51,13 +120,51 @@ export default function DashboardPage() {
           <p className="text-sm text-muted-foreground/60">Synthèse opérationnelle de la sécurité SI</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-            <Plus className="h-3.5 w-3.5" /> Nouveau risque
-          </Button>
-          <Button size="sm" className="gap-1.5 text-xs bg-primary text-primary-foreground">
-            Signaler un incident
-          </Button>
+          <Link href="/risques">
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+              <Plus className="h-3.5 w-3.5" /> Nouveau risque
+            </Button>
+          </Link>
+          <Link href="/incidents">
+            <Button size="sm" className="gap-1.5 text-xs bg-primary text-primary-foreground">
+              Signaler un incident
+            </Button>
+          </Link>
         </div>
+      </div>
+
+      {alertes.length > 0 && (
+        <div className="space-y-2">
+          {alertes.map((alerte) => {
+            const style = alerteStyle[alerte.type] || alerteStyle.info
+            const Icon = style.icon
+            return (
+              <div
+                key={alerte.id}
+                className={cn("flex items-center gap-3 rounded-xl border px-4 py-3", style.bg, style.border, style.text)}
+              >
+                <Icon className="h-5 w-5 shrink-0" />
+                <p className="text-sm font-medium">{alerte.message}</p>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Link href="/incidents">
+          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+            <AlertTriangle className="h-3.5 w-3.5" /> Signaler un incident
+          </Button>
+        </Link>
+        <Link href="/risques">
+          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+            <Plus className="h-3.5 w-3.5" /> Ajouter un risque
+          </Button>
+        </Link>
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={handleGenerateRapport}>
+          <FileText className="h-3.5 w-3.5" /> Générer le rapport
+        </Button>
       </div>
 
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
@@ -67,17 +174,17 @@ export default function DashboardPage() {
           </div>
           <div>
             <p className="text-xs text-muted-foreground/60">Risques identifiés</p>
-            <p className="text-xl font-bold">12</p>
+            <p className="text-xl font-bold">{stats?.risques_identifies ?? 0}</p>
           </div>
         </div>
         <div className="rounded-xl border bg-card p-5 transition-all duration-300 hover:shadow-[0_0_24px_-8px_hsl(38_92%_50%/0.15)]">
           <p className="text-xs text-muted-foreground/60 mb-2">Score CMMI</p>
           <div className="flex items-baseline gap-1">
-            <span className="text-3xl font-bold tracking-tight text-primary">2.4</span>
+            <span className="text-3xl font-bold tracking-tight text-primary">{stats?.score_cmmi?.toFixed(1) ?? "0.0"}</span>
             <span className="text-xs text-muted-foreground/60">/5</span>
           </div>
           <div className="h-1.5 rounded-full bg-muted mt-2 overflow-hidden">
-            <div className="h-full rounded-full bg-primary transition-all" style={{ width: "48%" }} />
+            <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((stats?.score_cmmi ?? 0) / 5) * 100}%` }} />
           </div>
         </div>
         <div className="rounded-xl border bg-card p-5 flex items-center gap-4 transition-all duration-300 hover:shadow-[0_0_24px_-8px_hsl(0_84%_60%/0.15)]">
@@ -86,16 +193,16 @@ export default function DashboardPage() {
           </div>
           <div>
             <p className="text-xs text-muted-foreground/60">Incidents ouverts</p>
-            <p className="text-xl font-bold text-destructive">3</p>
+            <p className="text-xl font-bold text-destructive">{stats?.incidents_ouverts ?? 0}</p>
           </div>
         </div>
         <div className="rounded-xl border bg-card p-5 transition-all duration-300 hover:shadow-[0_0_24px_-8px_hsl(142_71%_45%/0.15)]">
           <p className="text-xs text-muted-foreground/60 mb-2">Avancement PTR</p>
           <div className="flex items-baseline gap-1">
-            <span className="text-3xl font-bold tracking-tight text-green-500">42%</span>
+            <span className="text-3xl font-bold tracking-tight text-green-500">{stats?.avancement_ptr ?? 0}%</span>
           </div>
           <div className="h-1.5 rounded-full bg-muted mt-2 overflow-hidden">
-            <div className="h-full rounded-full bg-green-500 transition-all" style={{ width: "42%" }} />
+            <div className="h-full rounded-full bg-green-500 transition-all" style={{ width: `${stats?.avancement_ptr ?? 0}%` }} />
           </div>
         </div>
       </div>
@@ -145,20 +252,14 @@ export default function DashboardPage() {
           <div className="rounded-xl border bg-card p-6">
             <h3 className="text-sm font-semibold mb-4">Répartition par type</h3>
             <div className="space-y-3">
-              {[
-                { label: "Ransomware", value: 4, color: "bg-destructive" },
-                { label: "Phishing", value: 3, color: "bg-primary" },
-                { label: "DDoS", value: 2, color: "bg-blue-500" },
-                { label: "BYOD", value: 2, color: "bg-purple-500" },
-                { label: "Interne", value: 1, color: "bg-green-500" },
-              ].map((item) => (
+              {(stats?.repartition_par_type ?? []).map((item) => (
                 <div key={item.label} className="space-y-1">
                   <div className="flex justify-between text-xs">
                     <span>{item.label}</span>
                     <span className="text-muted-foreground/60">{item.value}</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div className={cn("h-full rounded-full transition-all", item.color)} style={{ width: `${(item.value / 4) * 100}%` }} />
+                    <div className={cn("h-full rounded-full transition-all", item.color || "bg-primary")} style={{ width: `${Math.min((item.value / Math.max(...(stats?.repartition_par_type ?? []).map(t => t.value), 1)) * 100, 100)}%` }} />
                   </div>
                 </div>
               ))}
@@ -171,11 +272,11 @@ export default function DashboardPage() {
               <span className="text-[10px] text-muted-foreground/60">Objectif: 3.5</span>
             </div>
             <div className="flex items-end gap-3">
-              <span className="text-4xl font-bold tracking-tight text-primary">2.4</span>
+              <span className="text-4xl font-bold tracking-tight text-primary">{stats?.score_cmmi?.toFixed(1) ?? "0.0"}</span>
               <span className="text-xs text-muted-foreground/60 pb-1">/ 5</span>
             </div>
             <div className="h-2 rounded-full bg-muted mt-3 overflow-hidden">
-              <div className="h-full rounded-full bg-primary transition-all" style={{ width: "48%" }} />
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((stats?.score_cmmi ?? 0) / 5) * 100}%` }} />
             </div>
           </div>
         </div>
@@ -184,10 +285,12 @@ export default function DashboardPage() {
       <div className="rounded-xl border bg-card">
         <div className="flex items-center justify-between p-4 border-b">
           <div>
-            <h3 className="text-sm font-semibold">Derniers risques</h3>
+            <h3 className="text-sm font-semibold">Risques récents</h3>
             <p className="text-xs text-muted-foreground/60">Les 5 risques les plus récents</p>
           </div>
-          <Button variant="ghost" size="sm" className="text-xs gap-1">Voir tout <ArrowRight className="h-3 w-3" /></Button>
+          <Link href="/risques">
+            <Button variant="ghost" size="sm" className="text-xs gap-1">Voir tout <ArrowRight className="h-3 w-3" /></Button>
+          </Link>
         </div>
         <div className="divide-y">
           {risquesRecents.map((r, i) => (

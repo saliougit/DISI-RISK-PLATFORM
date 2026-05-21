@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Clock, Plus, RefreshCw } from "lucide-react"
+import { Clock, Plus, RefreshCw, TrendingDown, TrendingUp, Minus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -133,6 +133,40 @@ export default function PtrPage() {
             <Progress value={33} className="h-2" />
           </div>
           <span className="text-2xl font-bold text-primary font-mono">33%</span>
+        </div>
+      </div>
+
+      <div className="rounded-xl border bg-card p-5">
+        <h3 className="text-sm font-semibold mb-4">Risque résiduel — Comparatif</h3>
+        <div className="grid gap-4 md:grid-cols-2">
+          {[
+            { risque: "Exfiltration données", initial: 16, residuel: 9, reduction: "44%" },
+            { risque: "Phishing ciblé", initial: 12, residuel: 6, reduction: "50%" },
+            { risque: "Attaque DDoS", initial: 12, residuel: 8, reduction: "33%" },
+            { risque: "Ransomware", initial: 15, residuel: 10, reduction: "33%" },
+          ].map((r, i) => (
+            <div key={i} className="rounded-lg border p-4 space-y-3">
+              <p className="text-xs font-medium">{r.risque}</p>
+              <div className="flex items-center gap-4">
+                <div className="flex-1 space-y-1">
+                  <div className="flex justify-between text-[10px] text-muted-foreground/60">
+                    <span>Initial: {r.initial}</span>
+                    <span>Résiduel: {r.residuel}</span>
+                  </div>
+                  <div className="flex gap-1 items-center">
+                    <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+                      <div className="h-full bg-destructive rounded-full" style={{width: `${(r.initial / 25) * 100}%`}} />
+                    </div>
+                    <TrendingDown className="h-3.5 w-3.5 text-green-500" />
+                    <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+                      <div className="h-full bg-green-500 rounded-full" style={{width: `${(r.residuel / 25) * 100}%`}} />
+                    </div>
+                  </div>
+                </div>
+                <span className="text-xs font-mono text-green-600 font-bold">{r.reduction}</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { TrendingUp, Plus } from "lucide-react"
+import { useState, useEffect } from "react"
+import { TrendingUp, Plus, Loader2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Breadcrumb } from "@/components/shared/breadcrumb"
 import { cn } from "@/lib/utils"
+import { api } from "@/lib/api"
 
 const domaines = [
   { nom: "Gestion des risques", actuel: 2, cible: 4 },
@@ -22,16 +23,116 @@ const domaines = [
   { nom: "Sécurité physique", actuel: 4, cible: 5 },
 ]
 
-const evaluations = [
-  { date: "Mai 2026", score: 2.1 },
-  { date: "Fév 2026", score: 1.8 },
-  { date: "Sept 2025", score: 1.5 },
-]
+interface Evaluation {
+  date: string
+  score: number
+}
+
+interface AxeAmelioration {
+  domaine: string
+  actuel: number
+  cible: number
+  ecart: number
+}
+
+interface Evolution {
+  date: string
+  score: number
+}
 
 export default function CmmiPage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [scores, setScores] = useState<Record<string, number>>({})
+  const [notes, setNotes] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  const [evaluations, setEvaluations] = useState<Evaluation[]>([])
+  const [axes, setAxes] = useState<AxeAmelioration[]>([])
+  const [evolution, setEvolution] = useState<Evolution[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+
   const avg = (domaines.reduce((a, d) => a + d.actuel, 0) / domaines.length).toFixed(1)
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        setLoading(true)
+        setError("")
+        const [evals, axesData, evolData] = await Promise.all([
+          api<Evaluation[]>("/api/cmmi/evaluations"),
+          api<AxeAmelioration[]>("/api/cmmi/axes-amelioration"),
+          api<Evolution[]>("/api/cmmi/evolution"),
+        ])
+        setEvaluations(evals)
+        setAxes(axesData)
+        setEvolution(evolData)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Erreur de chargement")
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchData()
+  }, [])
+
+  async function handleSave() {
+    try {
+      setSaving(true)
+      await api("/api/cmmi/evaluations", {
+        method: "POST",
+        body: {
+          scores_json: JSON.stringify(scores),
+          cible_json: JSON.stringify(domaines.reduce((acc, d) => ({ ...acc, [d.nom]: d.cible }), {})),
+          notes,
+        },
+      })
+      setDrawerOpen(false)
+      setScores({})
+      setNotes("")
+      const [evals, axesData, evolData] = await Promise.all([
+        api<Evaluation[]>("/api/cmmi/evaluations"),
+        api<AxeAmelioration[]>("/api/cmmi/axes-amelioration"),
+        api<Evolution[]>("/api/cmmi/evolution"),
+      ])
+      setEvaluations(evals)
+      setAxes(axesData)
+      setEvolution(evolData)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erreur lors de l'enregistrement")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function getPriorityLabel(ecart: number) {
+    if (ecart >= 2) return { label: "Haute", color: "destructive" as const }
+    if (ecart >= 1) return { label: "Moyenne", color: "high" as const }
+    return { label: "Faible", color: "low" as const }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
+        <AlertCircle className="h-6 w-6 text-destructive" />
+        <p className="text-sm text-muted-foreground">{error}</p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Réessayer</Button>
+      </div>
+    )
+  }
+
+  const latestEval = evaluations.length > 0 ? evaluations[0] : null
+  const evolutionChange = evolution.length >= 2
+    ? (evolution[0].score - evolution[evolution.length - 1].score).toFixed(1)
+    : null
 
   return (
     <div className="space-y-8">
@@ -75,12 +176,15 @@ export default function CmmiPage() {
             ))}
             <div className="space-y-2">
               <Label>Notes</Label>
-              <Textarea rows={3} placeholder="Justifications..." />
+              <Textarea rows={3} placeholder="Justifications..." value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
           </div>
           <div className="sticky bottom-0 border-t bg-background p-4 flex gap-3">
-            <SheetClose asChild><Button variant="outline" className="flex-1">Annuler</Button></SheetClose>
-            <Button className="flex-1">Enregistrer</Button>
+            <SheetClose asChild><Button variant="outline" className="flex-1" disabled={saving}>Annuler</Button></SheetClose>
+            <Button className="flex-1" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+              Enregistrer
+            </Button>
           </div>
         </SheetContent>
       </Sheet>
@@ -93,7 +197,7 @@ export default function CmmiPage() {
           <div>
             <p className="text-xs text-muted-foreground/60">Score global</p>
             <div className="flex items-baseline gap-0.5">
-              <span className="text-xl font-bold text-primary">{avg}</span>
+              <span className="text-xl font-bold text-primary">{latestEval ? latestEval.score.toFixed(1) : avg}</span>
               <span className="text-[10px] text-muted-foreground/60">/5</span>
             </div>
           </div>
@@ -122,7 +226,9 @@ export default function CmmiPage() {
           </div>
           <div>
             <p className="text-xs text-muted-foreground/60">Évolution</p>
-            <p className="text-lg font-semibold text-green-500">+0.3</p>
+            <p className={cn("text-lg font-semibold", evolutionChange && Number(evolutionChange) >= 0 ? "text-green-500" : "text-red-500")}>
+              {evolutionChange ? `${Number(evolutionChange) >= 0 ? "+" : ""}${evolutionChange}` : "—"}
+            </p>
           </div>
         </div>
       </div>
@@ -149,28 +255,65 @@ export default function CmmiPage() {
         <div className="rounded-xl border bg-card p-6">
           <h3 className="text-sm font-semibold mb-3">Axes d&apos;amélioration</h3>
           <div className="space-y-2">
-            {[
-              { axe: "Formation et sensibilisation", delta: -2 },
-              { axe: "Gestion des incidents", delta: -2 },
-              { axe: "Gestion des risques", delta: -2 },
-            ].map((a) => (
-              <div key={a.axe} className="flex items-center justify-between rounded-lg border p-3">
-                <span className="text-sm">{a.axe}</span>
-                <Badge variant="destructive">{a.delta} / cible</Badge>
-              </div>
-            ))}
+            {axes.length === 0 && (
+              <p className="text-sm text-muted-foreground/60">Aucun axe d&apos;amélioration</p>
+            )}
+            {axes
+              .sort((a, b) => b.ecart - a.ecart)
+              .map((a) => {
+                const { label, color } = getPriorityLabel(a.ecart)
+                return (
+                  <div key={a.domaine} className="flex items-center justify-between rounded-lg border p-3">
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-medium">{a.domaine}</p>
+                      <p className="text-[10px] text-muted-foreground/60">
+                        {a.actuel} → {a.cible} (écart: {a.ecart})
+                      </p>
+                    </div>
+                    <Badge variant={color}>{label}</Badge>
+                  </div>
+                )
+              })}
           </div>
         </div>
         <div className="rounded-xl border bg-card p-6">
           <h3 className="text-sm font-semibold mb-3">Historique</h3>
-          <div className="space-y-2">
-            {evaluations.map((e) => (
-              <div key={e.date} className="flex items-center justify-between rounded-lg border p-3">
-                <span className="text-sm">{e.date}</span>
-                <Badge variant="outline">{e.score}/5</Badge>
+          {evolution.length === 0 ? (
+            <p className="text-sm text-muted-foreground/60">Aucune évaluation</p>
+          ) : (
+            <>
+              <div className="space-y-2 mb-4">
+                {evolution.map((e) => (
+                  <div key={e.date} className="flex items-center justify-between rounded-lg border p-3">
+                    <span className="text-sm">{e.date}</span>
+                    <Badge variant="outline">{e.score}/5</Badge>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+              <div className="relative h-24">
+                {(() => {
+                  const maxScore = Math.max(...evolution.map(e => e.score), 5)
+                  const minScore = Math.min(...evolution.map(e => e.score), 0)
+                  const range = maxScore - minScore || 1
+                  const points = evolution.map((e, i) => ({
+                    x: `${(i / (evolution.length - 1)) * 100}%`,
+                    y: `${((maxScore - e.score) / range) * 100}%`,
+                  }))
+                  return (
+                    <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <polyline
+                        points={points.map(p => `${parseFloat(p.x)},${parseFloat(p.y)}`).join(" ")}
+                        fill="none"
+                        stroke="hsl(var(--primary))"
+                        strokeWidth="2"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+                  )
+                })()}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

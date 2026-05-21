@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import init_db
-from app.routers import auth, dashboard, risques
+from app.routers import auth, dashboard, risques, incidents, actions_ptr, cmmi, uploads, kpi, rapport
 
 app = FastAPI(
     title="DISI Risk Manager API",
@@ -20,6 +20,12 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(risques.router)
+app.include_router(incidents.router)
+app.include_router(actions_ptr.router)
+app.include_router(cmmi.router)
+app.include_router(uploads.router)
+app.include_router(kpi.router)
+app.include_router(rapport.router)
 
 
 @app.on_event("startup")
