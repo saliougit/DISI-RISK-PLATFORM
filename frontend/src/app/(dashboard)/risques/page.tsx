@@ -1,0 +1,320 @@
+"use client"
+
+import { useState } from "react"
+import { Plus, Search, History, Paperclip, Edit3, Trash2, RefreshCw } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "@/components/ui/sheet"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useDataTablePagination, PaginationFooter } from "@/components/shared/data-table-pagination"
+import { Breadcrumb } from "@/components/shared/breadcrumb"
+import { cn } from "@/lib/utils"
+
+const risques = [
+  { id: 1, nom: "Exfiltration de données étudiants", source: "Cybercriminel externe", actif: "BD Étudiants", v: 3, i: 4, niveau: "Critique", statut: "En cours" },
+  { id: 2, nom: "Phishing ciblé vers le personnel DISI", source: "Cybercriminel externe", actif: "Messagerie", v: 4, i: 3, niveau: "Critique", statut: "En cours" },
+  { id: 3, nom: "Attaque DDoS sur services en ligne UCAD", source: "Hacktiviste", actif: "Réseau", v: 3, i: 3, niveau: "Élevé", statut: "À traiter" },
+  { id: 4, nom: "Intrusion via appareil BYOD non maîtrisé", source: "Utilisateur négligent", actif: "Réseau", v: 4, i: 3, niveau: "Élevé", statut: "En cours" },
+  { id: 5, nom: "Exploitation vulnérabilité pare-feu Huawei", source: "État tiers", actif: "Pare-feu", v: 1, i: 4, niveau: "Moyen", statut: "Traité" },
+  { id: 6, nom: "Absence procédure formelle gestion incidents", source: "Facteur organisationnel", actif: "Processus", v: 4, i: 3, niveau: "Élevé", statut: "À traiter" },
+  { id: 7, nom: "PSSI obsolete non alignée aux menaces", source: "Facteur organisationnel", actif: "Gouvernance", v: 3, i: 3, niveau: "Élevé", statut: "À traiter" },
+  { id: 8, nom: "Compromission plateforme e-learning", source: "Cybercriminel externe", actif: "Plateforme", v: 2, i: 3, niveau: "Moyen", statut: "Accepté" },
+  { id: 9, nom: "Fuite de données financières UCAD", source: "Employé malveillant", actif: "Données finan.", v: 2, i: 4, niveau: "Élevé", statut: "En cours" },
+  { id: 10, nom: "Usurpation identité numérique étudiant", source: "Cybercriminel externe", actif: "BD Étudiants", v: 2, i: 2, niveau: "Faible", statut: "Accepté" },
+  { id: 11, nom: "Défaillance politique de sauvegarde", source: "Utilisateur négligent", actif: "Serveurs", v: 1, i: 2, niveau: "Faible", statut: "Traité" },
+]
+
+const historique = [
+  { date: "15/05", user: "RSSI", champ: "Statut", ancien: "À traiter", nouveau: "En cours" },
+  { date: "12/05", user: "Admin", champ: "Vraisemblance", ancien: "4", nouveau: "3" },
+  { date: "07/05", user: "RSSI", champ: "Création", ancien: "-", nouveau: "Risque créé" },
+]
+
+function NewRiskDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [v, setV] = useState(2)
+  const [i, setI] = useState(2)
+  const [source, setSource] = useState("")
+  const [actif, setActif] = useState("")
+  const [atelier, setAtelier] = useState("")
+  const [traitement, setTraitement] = useState("")
+  const niveau = v * i >= 12 ? "Critique" : v * i >= 8 ? "Élevé" : v * i >= 4 ? "Moyen" : "Faible"
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent preventOutsideClose className="flex flex-col sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>Nouveau risque</SheetTitle>
+        </SheetHeader>
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="risk-name" className="text-xs font-medium">Nom du risque <span className="text-destructive">*</span></Label>
+            <Input id="risk-name" placeholder="Ex: Exfiltration de données" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label className="text-xs font-medium">Source</Label>
+              <Select value={source} onValueChange={setSource}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cybercriminal">Cybercriminel externe</SelectItem>
+                  <SelectItem value="hacktiviste">Hacktiviste</SelectItem>
+                  <SelectItem value="etat">État tiers</SelectItem>
+                  <SelectItem value="employe">Employé malveillant</SelectItem>
+                  <SelectItem value="utilisateur">Utilisateur négligent</SelectItem>
+                  <SelectItem value="facteur">Facteur organisationnel</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs font-medium">Actif</Label>
+              <Select value={actif} onValueChange={setActif}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sélectionner..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="bd-etudiants">BD Étudiants</SelectItem>
+                  <SelectItem value="messagerie">Messagerie</SelectItem>
+                  <SelectItem value="reseau">Réseau</SelectItem>
+                  <SelectItem value="plateforme">Plateforme</SelectItem>
+                  <SelectItem value="donnees">Données finan.</SelectItem>
+                  <SelectItem value="serveurs">Serveurs</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label className="text-xs font-medium">Atelier EBIOS</Label>
+            <Select value={atelier} onValueChange={setAtelier}>
+              <SelectTrigger>
+                <SelectValue placeholder="Sélectionner..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="atelier1">Atelier 1 — Cadrage</SelectItem>
+                <SelectItem value="atelier2">Atelier 2 — Sources</SelectItem>
+                <SelectItem value="atelier3">Atelier 3 — Stratégique</SelectItem>
+                <SelectItem value="atelier4">Atelier 4 — Opérationnel</SelectItem>
+                <SelectItem value="atelier5">Atelier 5 — PTR</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-3">
+            <Label className="text-xs font-medium">Cotation du risque</Label>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs text-muted-foreground/70 mb-2">Vraisemblance</p>
+                <div className="flex gap-1">
+                  {[1,2,3,4].map(val => (
+                    <button key={val} onClick={() => setV(val)}
+                      className={cn("flex-1 h-9 rounded-lg text-xs font-medium transition-all", v === val ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80")}>{val}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground/70 mb-2">Impact</p>
+                <div className="flex gap-1">
+                  {[1,2,3,4].map(val => (
+                    <button key={val} onClick={() => setI(val)}
+                      className={cn("flex-1 h-9 rounded-lg text-xs font-medium transition-all", i === val ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/80")}>{val}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground/60">
+              <span>Score: {v}×{i} = <strong>{v*i}</strong></span>
+              <Badge variant={niveau === "Critique" ? "critical" : niveau === "Élevé" ? "high" : niveau === "Moyen" ? "medium" : "low"}>{niveau}</Badge>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="responsable" className="text-xs font-medium">Responsable</Label>
+            <Input id="responsable" placeholder="RSSI / DISI" />
+          </div>
+          <div className="space-y-2">
+            <Label className="text-xs font-medium">Traitement</Label>
+            <Select value={traitement} onValueChange={setTraitement}>
+              <SelectTrigger>
+                <SelectValue placeholder="Sélectionner..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="reduction">Réduction</SelectItem>
+                <SelectItem value="acceptation">Acceptation</SelectItem>
+                <SelectItem value="transfert">Transfert</SelectItem>
+                <SelectItem value="evitement">Évitement</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="description" className="text-xs font-medium">Description</Label>
+            <Textarea id="description" rows={3} placeholder="Décrivez le risque..." />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mesures" className="text-xs font-medium">Mesures existantes</Label>
+            <Textarea id="mesures" rows={2} placeholder="Mesures déjà en place..." />
+          </div>
+        </div>
+        <div className="sticky bottom-0 border-t bg-background p-4 flex gap-3">
+          <SheetClose asChild><Button variant="outline" className="flex-1 rounded-lg">Annuler</Button></SheetClose>
+          <Button className="flex-1 rounded-lg">Créer le risque</Button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+const PAGE_SIZE = 5
+
+export default function RisquesPage() {
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
+
+  const handleRefresh = async () => {
+    setIsLoading(true)
+    // Simulate API call
+    setTimeout(() => setIsLoading(false), 1000)
+  }
+
+  const [{ currentPage, pageSize, totalPages, startIndex, endIndex, currentItems }, { setCurrentPage, setPageSize }] = useDataTablePagination({
+    items: risques,
+    defaultPageSize: 5,
+  })
+
+  const risque = risques.find(r => r.id === selectedId)
+
+  return (
+    <div className="space-y-6">
+      <Breadcrumb items={[
+        { label: "Tableaux de bord", href: "/dashboard" },
+        { label: "Risques" }
+      ]} />
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Registre des risques</h2>
+          <p className="text-sm text-muted-foreground/60">{risques.length} risques identifiés</p>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" className="gap-1.5 text-xs rounded-lg" variant="outline" onClick={handleRefresh} disabled={isLoading}>
+            <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+            <span>Actualiser</span>
+          </Button>
+          <Button size="sm" className="gap-1.5 text-xs rounded-lg" onClick={() => setDrawerOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> Nouveau risque
+          </Button>
+        </div>
+      </div>
+
+      <NewRiskDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
+
+      <div className="relative max-w-xs">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/40" />
+        <Input placeholder="Rechercher un risque..." className="pl-9 h-10 text-sm" />
+      </div>
+
+      <div className="rounded-xl border bg-card overflow-hidden space-y-2 p-4">
+        {currentItems.map((r) => (
+          <div
+            key={r.id}
+            onClick={() => setSelectedId(selectedId === r.id ? null : r.id)}
+            className={cn(
+              "flex items-center gap-4 px-4 py-3 transition-colors cursor-pointer border rounded-lg",
+              "hover:bg-muted/30",
+              selectedId === r.id && "bg-muted/50"
+            )}
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">{r.nom}</p>
+              <p className="text-xs text-muted-foreground/60">{r.source} · {r.actif}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[10px] font-mono text-muted-foreground/40">{r.v}/{r.i}</span>
+              <Badge variant={r.niveau === "Critique" ? "critical" : r.niveau === "Élevé" ? "high" : r.niveau === "Moyen" ? "medium" : "low"} className="text-[10px] px-2">
+                {r.niveau}
+              </Badge>
+              <span className={cn(
+                "text-[10px] px-2 py-0.5 rounded-full font-medium",
+                r.statut === "Traité" ? "bg-green-500/10 text-green-600" :
+                r.statut === "En cours" ? "bg-primary/10 text-primary" :
+                r.statut === "Accepté" ? "bg-yellow-500/10 text-yellow-600" :
+                "bg-muted text-muted-foreground/60"
+              )}>
+                {r.statut}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {selectedId && risque && (
+        <div className="rounded-xl border bg-card p-6 animate-in slide-in-from-bottom-2 duration-300">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-semibold">{risque.nom}</h3>
+            <div className="flex gap-1">
+              <Button variant="ghost" size="icon" className="h-7 w-7"><Edit3 className="h-3.5 w-3.5" /></Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs mb-4">
+            <div><span className="text-muted-foreground/60">Source</span><p className="font-medium">{risque.source}</p></div>
+            <div><span className="text-muted-foreground/60">Actif</span><p className="font-medium">{risque.actif}</p></div>
+            <div><span className="text-muted-foreground/60">Score</span><p className="font-medium font-mono">{risque.v}×{risque.i} = {risque.v * risque.i}</p></div>
+            <div><span className="text-muted-foreground/60">Statut</span><p className="font-medium">{risque.statut}</p></div>
+          </div>
+
+          <Tabs defaultValue="description">
+            <TabsList>
+              <TabsTrigger value="description" className="text-xs">Description</TabsTrigger>
+              <TabsTrigger value="historique" className="text-xs gap-1"><History className="h-3 w-3" /> Historique</TabsTrigger>
+              <TabsTrigger value="pieces" className="text-xs gap-1"><Paperclip className="h-3 w-3" /> Pièces</TabsTrigger>
+            </TabsList>
+            <TabsContent value="description" className="pt-4">
+              <p className="text-sm text-muted-foreground/80">
+                Vol massif de données académiques et personnelles des étudiants via exploitation
+                d&apos;une vulnérabilité de la base de données centralisée. Impact potentiel: 100 000+
+                enregistrements compromis. Mesures: chiffrement au repos/en transit, MFA,
+                audit hebdomadaire des logs.
+              </p>
+            </TabsContent>
+            <TabsContent value="historique" className="pt-4 space-y-2">
+              {historique.map((h, i) => (
+                <div key={i} className="flex items-start gap-3 text-sm rounded border p-3">
+                  <History className="h-3.5 w-3.5 text-muted-foreground/40 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-xs font-medium">{h.champ}</p>
+                    <p className="text-[10px] text-muted-foreground/60">{h.date} par {h.user}</p>
+                    {h.ancien !== "-" && <p className="text-[10px] text-muted-foreground/60"><span className="line-through">{h.ancien}</span> → {h.nouveau}</p>}
+                  </div>
+                </div>
+              ))}
+            </TabsContent>
+            <TabsContent value="pieces" className="pt-4">
+              <div className="flex items-center justify-center rounded-lg border-2 border-dashed p-8">
+                <div className="text-center">
+                  <Paperclip className="h-6 w-6 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground/60">Glissez des fichiers ou cliquez</p>
+                  <Button variant="outline" size="sm" className="mt-2 text-xs">Ajouter</Button>
+                </div>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
+      )}
+
+      <PaginationFooter
+        totalItems={risques.length}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        startIndex={startIndex}
+        endIndex={endIndex}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+      />
+    </div>
+  )
+}
