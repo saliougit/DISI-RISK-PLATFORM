@@ -16,13 +16,17 @@ import { Label } from "@/components/ui/label"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
-interface Pilier {
-  icon: React.ElementType
+interface PilierAPI {
+  id: number
   titre: string
   desc: string
   statut: string
   progress: number
   actions: string[]
+}
+
+interface Pilier extends PilierAPI {
+  icon: React.ElementType
 }
 
 interface Indicateur {
@@ -43,6 +47,7 @@ interface Seuil {
 interface Alerte {
   id: number
   message: string
+  type: string
   niveau: string
   lu: boolean
   created_at: string
@@ -66,11 +71,18 @@ export default function GouvernancePage() {
 
   const [alertesLoading, setAlertesLoading] = useState(false)
 
+  const PILIER_ICONS: Record<number, React.ElementType> = {
+    1: Building2,
+    2: Swords,
+    3: Shield,
+    4: RefreshCw,
+  }
+
   const defaultPiliers: Pilier[] = [
-    { icon: Building2, titre: "Pilier 1 — Organisation", desc: "Rôles, responsabilités, PSSI", statut: "En cours", progress: 45, actions: ["Nommer RSSI suppléant", "Mettre à jour la PSSI", "Créer comité SSI"] },
-    { icon: Swords, titre: "Pilier 2 — Gestion des risques", desc: "EBIOS RM, registre, PTR", statut: "En cours", progress: 60, actions: ["Finaliser ateliers EBIOS", "Mettre à jour registre", "Définir seuils d'acceptation"] },
-    { icon: Shield, titre: "Pilier 3 — Protection", desc: "Mesures techniques, ISO 27001", statut: "Planifié", progress: 20, actions: ["Déployer MFA", "Auditer pare-feu", "Segmenter réseau"] },
-    { icon: RefreshCw, titre: "Pilier 4 — Résilience", desc: "CMMI, incidents, amélioration", statut: "Planifié", progress: 15, actions: ["Formaliser procédure", "Tester récupération", "Cycle CMMI"] },
+    { id: 1, icon: Building2, titre: "Pilier 1 — Organisation", desc: "Rôles, responsabilités, PSSI", statut: "En cours", progress: 45, actions: ["Nommer RSSI suppléant", "Mettre à jour la PSSI", "Créer comité SSI"] },
+    { id: 2, icon: Swords, titre: "Pilier 2 — Gestion des risques", desc: "EBIOS RM, registre, PTR", statut: "En cours", progress: 60, actions: ["Finaliser ateliers EBIOS", "Mettre à jour registre", "Définir seuils d'acceptation"] },
+    { id: 3, icon: Shield, titre: "Pilier 3 — Protection", desc: "Mesures techniques, ISO 27001", statut: "Planifié", progress: 20, actions: ["Déployer MFA", "Auditer pare-feu", "Segmenter réseau"] },
+    { id: 4, icon: RefreshCw, titre: "Pilier 4 — Résilience", desc: "CMMI, incidents, amélioration", statut: "Planifié", progress: 15, actions: ["Formaliser procédure", "Tester récupération", "Cycle CMMI"] },
   ]
 
   const defaultIndicateurs: Indicateur[] = [
@@ -108,11 +120,15 @@ export default function GouvernancePage() {
       setLoading(true)
       setError("")
       try {
-        const [piliersData, indicateursData] = await Promise.all([
-          api<Pilier[]>("/api/kpi/piliers").catch(() => defaultPiliers),
+        const [rawPiliers, indicateursData] = await Promise.all([
+          api<PilierAPI[]>("/api/kpi/piliers").catch(() => null),
           api<Indicateur[]>("/api/kpi/indicateurs").catch(() => defaultIndicateurs),
         ])
-        setPiliers(piliersData)
+        if (rawPiliers) {
+          setPiliers(rawPiliers.map(p => ({ ...p, icon: PILIER_ICONS[p.id] || Building2 })))
+        } else {
+          setPiliers(defaultPiliers)
+        }
         setIndicateurs(indicateursData)
         await Promise.all([fetchSeuils(), fetchAlertes()])
       } catch {
@@ -221,9 +237,9 @@ export default function GouvernancePage() {
           <TabsTrigger value="seuils">Seuils d&apos;alerte</TabsTrigger>
           <TabsTrigger value="alertes">
             Alertes
-            {alertes.filter(a => !a.lu).length > 0 && (
+            {alertes.length > 0 && (
               <Badge variant="destructive" className="ml-1.5 text-[10px] px-1 py-0">
-                {alertes.filter(a => !a.lu).length}
+                {alertes.length}
               </Badge>
             )}
           </TabsTrigger>
@@ -412,18 +428,23 @@ export default function GouvernancePage() {
               </div>
             ) : (
               <div className="divide-y">
-                {alertes.map((a) => (
-                  <div key={a.id} className={cn("flex items-start gap-3 p-4", !a.lu && "bg-primary/5")}>
-                    <Bell className={cn("h-4 w-4 mt-0.5 shrink-0", a.niveau === "critique" ? "text-destructive" : "text-primary")} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm">{a.message}</p>
-                      <p className="text-xs text-muted-foreground/60 mt-0.5">{new Date(a.created_at).toLocaleString()}</p>
+                {alertes.map((a) => {
+                  const niv = a.niveau || a.type
+                  return (
+                    <div key={a.id} className={cn("flex items-start gap-3 p-4", "bg-primary/5")}>
+                      <Bell className={cn("h-4 w-4 mt-0.5 shrink-0", niv === "critique" ? "text-destructive" : niv === "attention" ? "text-orange-500" : "text-primary")} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm">{a.message}</p>
+                        {a.created_at && (
+                          <p className="text-xs text-muted-foreground/60 mt-0.5">{new Date(a.created_at).toLocaleString("fr-FR")}</p>
+                        )}
+                      </div>
+                      <Badge variant={niv === "critique" ? "destructive" : "default"} className="text-[10px] shrink-0">
+                        {niv}
+                      </Badge>
                     </div>
-                    <Badge variant={a.niveau === "critique" ? "destructive" : "default"} className="text-[10px] shrink-0">
-                      {a.niveau}
-                    </Badge>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>

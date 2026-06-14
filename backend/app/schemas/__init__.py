@@ -153,8 +153,15 @@ class EvaluationCMMIResponse(BaseModel):
         from_attributes = True
 
 
+class RepartitionItem(BaseModel):
+    label: str
+    value: int
+    color: str
+
+
 class DashboardStats(BaseModel):
     total_risques: int = 0
+    risques_identifies: int = 0
     risques_critiques: int = 0
     risques_eleves: int = 0
     incidents_ouverts: int = 0
@@ -163,3 +170,4 @@ class DashboardStats(BaseModel):
     actions_ptr_retard: int = 0
     score_cmmi: float = 0
     avancement_ptr: int = 0
+    repartition_par_type: List[RepartitionItem] = []

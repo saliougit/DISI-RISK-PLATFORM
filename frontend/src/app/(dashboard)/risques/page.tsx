@@ -20,18 +20,26 @@ interface Risk {
   nom: string
   source: string
   actif: string
-  v: number
-  i: number
+  vraisemblance: number
+  impact: number
+  v?: number
+  i?: number
   niveau: string
   statut: string
   atelier?: string
+  description?: string
+  mesures?: string
+  responsable?: string
 }
 
-const historique = [
-  { date: "15/05", user: "RSSI", champ: "Statut", ancien: "À traiter", nouveau: "En cours" },
-  { date: "12/05", user: "Admin", champ: "Vraisemblance", ancien: "4", nouveau: "3" },
-  { date: "07/05", user: "RSSI", champ: "Création", ancien: "-", nouveau: "Risque créé" },
-]
+interface HistoriqueItem {
+  id: number
+  champ_modifie: string
+  ancienne_valeur: string | null
+  nouvelle_valeur: string | null
+  modifie_par: number | null
+  date_modification: string
+}
 
 function NewRiskDrawer({ open, onOpenChange, onSuccess }: { open: boolean; onOpenChange: (v: boolean) => void; onSuccess: () => void }) {
   const [nom, setNom] = useState("")
@@ -218,11 +226,15 @@ const PAGE_SIZE = 5
 
 export default function RisquesPage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [editDrawerOpen, setEditDrawerOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [risques, setRisques] = useState<Risk[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [historique, setHistorique] = useState<HistoriqueItem[]>([])
+  const [historiqueLoading, setHistoriqueLoading] = useState(false)
+  const [editRisque, setEditRisque] = useState<Risk | null>(null)
 
   const [search, setSearch] = useState("")
   const [niveau, setNiveau] = useState("all")
@@ -252,8 +264,8 @@ export default function RisquesPage() {
         const data = await api<Risk[]>(path)
         setRisques(data)
         const countPath = `/api/risques/count${qs ? `?${qs}` : ""}`
-        const countRes = await api<{ count: number }>(countPath)
-        setTotalCount(countRes.count)
+        const countRes = await api<{ total: number }>(countPath)
+        setTotalCount(countRes.total)
       } catch (e) {
         setError(e instanceof Error ? e.message : "Erreur lors du chargement")
       } finally {
@@ -280,6 +292,45 @@ export default function RisquesPage() {
     setStatut("all")
     setCurrentPage(1)
     setTrigger(t => t + 1)
+  }
+
+  const handleSelectRisque = async (id: number) => {
+    if (selectedId === id) {
+      setSelectedId(null)
+      setHistorique([])
+      return
+    }
+    setSelectedId(id)
+    setHistorique([])
+    setHistoriqueLoading(true)
+    try {
+      const data = await api<HistoriqueItem[]>(`/api/risques/${id}/historique`)
+      setHistorique(data)
+    } catch {
+      setHistorique([])
+    } finally {
+      setHistoriqueLoading(false)
+    }
+  }
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("Supprimer ce risque ?")) return
+    try {
+      await api(`/api/risques/${id}`, { method: "DELETE" })
+      setSelectedId(null)
+      handleRefresh()
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Erreur lors de la suppression")
+    }
+  }
+
+  const handleEditStatut = async (id: number, newStatut: string) => {
+    try {
+      await api(`/api/risques/${id}`, { method: "PUT", body: { statut: newStatut } })
+      handleRefresh()
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Erreur lors de la mise à jour")
+    }
   }
 
   const handleExport = async () => {
@@ -403,7 +454,7 @@ export default function RisquesPage() {
           currentItems.map((r) => (
             <div
               key={r.id}
-              onClick={() => setSelectedId(selectedId === r.id ? null : r.id)}
+              onClick={() => handleSelectRisque(r.id)}
               className={cn(
                 "flex items-center gap-4 px-4 py-3 transition-colors cursor-pointer border rounded-lg",
                 "hover:bg-muted/30",
@@ -415,7 +466,7 @@ export default function RisquesPage() {
                 <p className="text-xs text-muted-foreground/60">{r.source} · {r.actif}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[10px] font-mono text-muted-foreground/40">{r.v}/{r.i}</span>
+                <span className="text-[10px] font-mono text-muted-foreground/40">{r.vraisemblance}/{r.impact}</span>
                 <Badge variant={r.niveau === "Critique" ? "critical" : r.niveau === "Élevé" ? "high" : r.niveau === "Moyen" ? "medium" : "low"} className="text-[10px] px-2">
                   {r.niveau}
                 </Badge>
@@ -438,17 +489,29 @@ export default function RisquesPage() {
         <div className="rounded-xl border bg-card p-6 animate-in slide-in-from-bottom-2 duration-300">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-base font-semibold">{risque.nom}</h3>
-            <div className="flex gap-1">
-              <Button variant="ghost" size="icon" className="h-7 w-7"><Edit3 className="h-3.5 w-3.5" /></Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
+            <div className="flex items-center gap-2">
+              <select
+                className="text-xs rounded-lg border border-input bg-background px-2 py-1"
+                value={risque.statut}
+                onChange={(e) => { e.stopPropagation(); handleEditStatut(risque.id, e.target.value) }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <option value="À traiter">À traiter</option>
+                <option value="En cours">En cours</option>
+                <option value="Traité">Traité</option>
+                <option value="Accepté">Accepté</option>
+              </select>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={(e) => { e.stopPropagation(); handleDelete(risque.id) }}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
             </div>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs mb-4">
-            <div><span className="text-muted-foreground/60">Source</span><p className="font-medium">{risque.source}</p></div>
-            <div><span className="text-muted-foreground/60">Actif</span><p className="font-medium">{risque.actif}</p></div>
-            <div><span className="text-muted-foreground/60">Score</span><p className="font-medium font-mono">{risque.v}×{risque.i} = {risque.v * risque.i}</p></div>
-            <div><span className="text-muted-foreground/60">Statut</span><p className="font-medium">{risque.statut}</p></div>
+            <div><span className="text-muted-foreground/60">Source</span><p className="font-medium">{risque.source || "—"}</p></div>
+            <div><span className="text-muted-foreground/60">Actif</span><p className="font-medium">{risque.actif || "—"}</p></div>
+            <div><span className="text-muted-foreground/60">Score</span><p className="font-medium font-mono">{risque.vraisemblance}×{risque.impact} = {(risque.vraisemblance || 0) * (risque.impact || 0)}</p></div>
+            <div><span className="text-muted-foreground/60">Responsable</span><p className="font-medium">{risque.responsable || "—"}</p></div>
           </div>
 
           <Tabs defaultValue="description">
@@ -457,22 +520,31 @@ export default function RisquesPage() {
               <TabsTrigger value="historique" className="text-xs gap-1"><History className="h-3 w-3" /> Historique</TabsTrigger>
               <TabsTrigger value="pieces" className="text-xs gap-1"><Paperclip className="h-3 w-3" /> Pièces</TabsTrigger>
             </TabsList>
-            <TabsContent value="description" className="pt-4">
-              <p className="text-sm text-muted-foreground/80">
-                Vol massif de données académiques et personnelles des étudiants via exploitation
-                d&apos;une vulnérabilité de la base de données centralisée. Impact potentiel: 100 000+
-                enregistrements compromis. Mesures: chiffrement au repos/en transit, MFA,
-                audit hebdomadaire des logs.
-              </p>
+            <TabsContent value="description" className="pt-4 space-y-3">
+              {risque.description ? (
+                <p className="text-sm text-muted-foreground/80">{risque.description}</p>
+              ) : (
+                <p className="text-xs text-muted-foreground/50 italic">Aucune description renseignée.</p>
+              )}
+              {risque.mesures && (
+                <div>
+                  <p className="text-xs font-medium mb-1">Mesures existantes</p>
+                  <p className="text-sm text-muted-foreground/80">{risque.mesures}</p>
+                </div>
+              )}
             </TabsContent>
             <TabsContent value="historique" className="pt-4 space-y-2">
-              {historique.map((h, i) => (
-                <div key={i} className="flex items-start gap-3 text-sm rounded border p-3">
+              {historiqueLoading ? (
+                <div className="flex justify-center py-4"><RefreshCw className="h-4 w-4 animate-spin text-muted-foreground/40" /></div>
+              ) : historique.length === 0 ? (
+                <p className="text-xs text-muted-foreground/50 text-center py-4">Aucune modification enregistrée</p>
+              ) : historique.map((h) => (
+                <div key={h.id} className="flex items-start gap-3 text-sm rounded border p-3">
                   <History className="h-3.5 w-3.5 text-muted-foreground/40 mt-0.5 shrink-0" />
                   <div>
-                    <p className="text-xs font-medium">{h.champ}</p>
-                    <p className="text-[10px] text-muted-foreground/60">{h.date} par {h.user}</p>
-                    {h.ancien !== "-" && <p className="text-[10px] text-muted-foreground/60"><span className="line-through">{h.ancien}</span> → {h.nouveau}</p>}
+                    <p className="text-xs font-medium">{h.champ_modifie}</p>
+                    <p className="text-[10px] text-muted-foreground/60">{new Date(h.date_modification).toLocaleDateString("fr-FR")}</p>
+                    {h.ancienne_valeur && <p className="text-[10px] text-muted-foreground/60"><span className="line-through">{h.ancienne_valeur}</span> → {h.nouvelle_valeur}</p>}
                   </div>
                 </div>
               ))}

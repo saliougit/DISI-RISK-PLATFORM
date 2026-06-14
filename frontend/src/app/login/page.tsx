@@ -165,6 +165,8 @@ export default function LoginPage() {
       }) as Record<string, unknown>
       if (res.mfa_required) {
         router.push(`/login/mfa?token=${res.temp_token}`)
+      } else if (res.mfa_setup_required) {
+        router.push(`/login/mfa-setup?token=${res.temp_token}`)
       } else {
         setToken(res.access_token as string)
         router.push("/dashboard")

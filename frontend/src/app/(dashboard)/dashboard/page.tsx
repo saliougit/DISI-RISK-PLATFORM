@@ -19,9 +19,12 @@ interface DashboardStats {
 }
 
 interface KpiAlerte {
-  id: string
+  id: number
   type: "critique" | "attention" | "info"
+  niveau: string
   message: string
+  lu: boolean
+  created_at: string
 }
 
 interface RisqueRecent {
@@ -86,9 +89,19 @@ export default function DashboardPage() {
     setAlerts(alerts.filter(a => a.id !== id))
   }
 
-  const handleGenerateRapport = () => {
+  const handleGenerateRapport = async () => {
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null
-    window.open(`/api/rapport/generate`, "_blank")
+    const res = await fetch("/api/rapport/generate", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) return
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = "rapport_ssi.html"
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   if (loading) {

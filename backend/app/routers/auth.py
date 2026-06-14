@@ -37,12 +37,21 @@ def login(req: LoginRequest, response: Response, db: Session = Depends(get_db)):
             raise HTTPException(status_code=429, detail="Compte temporairement bloqué (15 min)")
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect")
 
+    MFA_REQUIRED_ROLES = {"admin", "rssi"}
+
     if user.mfa_enabled:
         temp_token = create_access_token(
             data={"sub": user.email, "role": user.role, "mfa_pending": True},
             expires_delta=timedelta(minutes=5),
         )
         return {"mfa_required": True, "temp_token": temp_token, "mfa_type": "totp"}
+
+    if user.role in MFA_REQUIRED_ROLES and not user.mfa_enabled:
+        temp_token = create_access_token(
+            data={"sub": user.email, "role": user.role, "mfa_setup_pending": True},
+            expires_delta=timedelta(minutes=15),
+        )
+        return {"mfa_setup_required": True, "temp_token": temp_token}
 
     user.last_login = datetime.utcnow()
     access_token = create_access_token(
@@ -113,6 +122,69 @@ def disable_mfa(
     current_user.mfa_enabled = False
     db.commit()
     return {"detail": "MFA désactivé"}
+
+
+@router.post("/mfa/forced-setup")
+def forced_mfa_setup(temp_token: str, db: Session = Depends(get_db)):
+    """Génère le secret TOTP pour un utilisateur privilégié contraint d'activer le MFA."""
+    from jose import jwt, JWTError
+    try:
+        payload = jwt.decode(temp_token, settings.secret_key, algorithms=[settings.algorithm])
+        if payload.get("mfa_setup_pending") is not True:
+            raise HTTPException(status_code=401, detail="Token invalide")
+        email = payload.get("sub")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Token invalide ou expiré")
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+
+    secret = pyotp.random_base32()
+    user.mfa_secret = secret
+    db.commit()
+
+    uri = pyotp.totp.TOTP(secret).provisioning_uri(
+        name=user.email,
+        issuer_name=settings.mfa_issuer,
+    )
+    buf = io.BytesIO()
+    segno.make(uri).save(buf, kind="png", scale=5)
+    buf.seek(0)
+    import base64
+    qr_b64 = base64.b64encode(buf.read()).decode()
+    return {"secret": secret, "uri": uri, "qr_base64": qr_b64}
+
+
+@router.post("/mfa/forced-verify")
+def forced_mfa_verify(temp_token: str, code: str, db: Session = Depends(get_db)):
+    """Vérifie le code TOTP et finalise le setup MFA forcé — retourne un token complet."""
+    from jose import jwt, JWTError
+    try:
+        payload = jwt.decode(temp_token, settings.secret_key, algorithms=[settings.algorithm])
+        if payload.get("mfa_setup_pending") is not True:
+            raise HTTPException(status_code=401, detail="Token invalide")
+        email = payload.get("sub")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Token invalide ou expiré")
+
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not user.mfa_secret:
+        raise HTTPException(status_code=400, detail="MFA non configuré")
+
+    totp = pyotp.TOTP(user.mfa_secret)
+    if not totp.verify(code, valid_window=1):
+        raise HTTPException(status_code=401, detail="Code MFA invalide")
+
+    user.mfa_enabled = True
+    user.last_login = datetime.utcnow()
+    db.commit()
+
+    access_token = create_access_token(
+        data={"sub": user.email, "role": user.role},
+        expires_delta=timedelta(minutes=30),
+    )
+    return LoginResponse(access_token=access_token, user=user)
 
 
 @router.post("/mfa/email/send")
@@ -256,6 +328,22 @@ def list_users(
     current_user: User = Depends(require_role(["admin", "rssi"])),
 ):
     return db.query(User).all()
+
+
+@router.delete("/users/{user_id}")
+def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role(["admin"])),
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+    if user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="Impossible de supprimer son propre compte")
+    db.delete(user)
+    db.commit()
+    return {"detail": "Utilisateur supprimé"}
 
 
 @router.put("/users/{user_id}", response_model=UserResponse)

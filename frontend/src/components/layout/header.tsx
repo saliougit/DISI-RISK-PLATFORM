@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { Bell, LogOut, Settings, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -14,6 +15,14 @@ import {
 import { ThemeToggle } from "./theme-toggle"
 
 export function Header() {
+  const router = useRouter()
+
+  const handleLogout = () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("token")
+    }
+    router.push("/login")
+  }
   return (
     <header className="flex h-16 items-center justify-between px-6 border-b bg-background">
       <div>
@@ -55,7 +64,7 @@ export function Header() {
               <span>Paramètres</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive">
+            <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
               <LogOut className="mr-2 h-4 w-4" />
               <span>Déconnexion</span>
             </DropdownMenuItem>

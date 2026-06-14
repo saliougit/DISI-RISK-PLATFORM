@@ -94,9 +94,6 @@ function MfaPageContent() {
     <div className="min-h-dvh flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm space-y-8 animate-in fade-in-0 zoom-in-95 duration-500">
         <div className="text-center space-y-2">
-          <div className="inline-flex rounded-lg bg-white p-1.5 shadow-sm mb-2">
-            <img src="/images/logo_DISI_UCAD.png" alt="DISI UCAD" className="h-8 w-8" />
-          </div>
           <h1 className="text-xl font-bold tracking-tight">Authentification MFA</h1>
           <p className="text-sm text-muted-foreground/60">
             Vérification en deux étapes

@@ -108,6 +108,11 @@ def generate_rapport(
             media_type="application/pdf",
             headers={"Content-Disposition": "attachment; filename=rapport_ssi.pdf"},
         )
-    except Exception:
+    except Exception as e:
+        import traceback
+        print(f"[RAPPORT] weasyprint failed: {e}\n{traceback.format_exc()}")
         from fastapi.responses import HTMLResponse
-        return HTMLResponse(content=html)
+        return HTMLResponse(
+            content=html,
+            headers={"Content-Disposition": "attachment; filename=rapport_ssi.html"},
+        )
